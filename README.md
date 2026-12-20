@@ -2,7 +2,7 @@
 
 An interactive dashboard that compares where affordable housing was built in New York City (HPD, 2014–2025) with where it is needed (HUD CHAS, 2019–2023), across census tracts, Neighborhood Tabulation Areas (NTAs) and Community District Tabulation Areas (CDTAs).
 
-**Live dashboard:** https://GITHUB-USERNAME.github.io/nyc-affordable-housing-explorer/
+**Live dashboard:** https://jy3469-glitch.github.io/nyc-affordable-housing-explorer/
 
 Gillian Antiporda, Marco Barrientos, June Yoon. PLA6921 Urban Analytics for Social Good, Columbia GSAPP, Fall 2026.
 
@@ -42,7 +42,8 @@ Built from the included `inputs/`, the output is identical to `docs/index.html`.
 | CHAS, Table 8 | U.S. HUD | 2019–2023 |
 | ACS 5-year: B25063, B25064, B25009 and context indicators | U.S. Census Bureau | 2015–2019, 2020–2024 |
 | 2020 census tracts, NTAs, CDTAs | NYC DCP | 2020 |
-| 2020–2010 census tract relationship file; county boundaries (2023) | U.S. Census Bureau | — |
+| 2020–2010 census tract relationship file | U.S. Census Bureau | 2010 and 2020 tracts |
+| County boundaries (cartographic boundary file, 1:500k) | U.S. Census Bureau | 2023 |
 | CPI-U | U.S. BLS | 2019, 2024 |
 
 To rebuild `inputs/` from the official sources, set `RUN_DOWNLOAD = True` in Step 1 of the notebook (or run `python download_sources.py`). No API keys are needed.
