@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC Housing Explorer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root {
+    --bg: #eaf5fc; --surface: #ffffff; --border: #cfe3f2;
+    --text: #13293d; --text-2: #4f6475; --muted: #8aa0b2;
+    --accent: #1e8fd8; --accent-soft: #dcefFb; --sel: #111111;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding: 20px 24px 12px; background: linear-gradient(180deg, #cfeafb 0%, var(--bg) 100%); }
+  h1 { margin: 0 0 4px; font-size: 22px; color: #0b4a75; }
+  header p { margin: 0; color: var(--text-2); max-width: 980px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end;
+              padding: 12px 24px; position: sticky; top: 0; z-index: 1000;
+              background: var(--bg); border-bottom: 1px solid var(--border); }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                letter-spacing: .04em; color: var(--text-2); }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--border);
+           border-radius: 6px; background: var(--surface); max-width: 340px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button { font: inherit; border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  button.swap { font: inherit; padding: 6px 10px; border: 1px solid var(--border);
+                border-radius: 6px; background: var(--surface); cursor: pointer; }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+         gap: 16px; padding: 16px 24px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  #map { height: 640px; border-radius: 0 0 10px 10px; }
+  .map-title { padding: 10px 14px 9px; border-bottom: 1px solid var(--border); line-height: 1.3; }
+  .map-title .t { font-weight: 700; font-size: 14.5px; color: #0b4a75; }
+  .map-title .s { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .map-title { display: flex; align-items: flex-start; gap: 10px; }
+  .map-title .txt { flex: 1; min-width: 0; }
+  .map-title .ln { font-weight: 700; font-size: 14px; color: var(--text); line-height: 1.28; }
+  .map-title .ln .k { display: inline-block; min-width: 18px; font-weight: 800; }
+  .map-title .xk { color: #3f7fd6; } .map-title .yk { color: #c0392b; }
+  #ctrl-x, #ctrl-y { display: none !important; }
+  .map-title button.swap { flex: none; padding: 3px 9px; font-size: 13px; }
+  .panel { padding: 14px 16px; max-height: 640px; overflow: auto; }
+  .panel h2, .chart-card h2 { font-size: 15px; margin: 0 0 8px; }
+  .hint { color: var(--text-2); font-size: 12px; margin: 0 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 3px;
+          border: 1px solid var(--border); border-radius: 999px; font-size: 12px; max-width: 100%; }
+  .chip span.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px; }
+  .chip button { border: 0; background: none; cursor: pointer; color: var(--text-2); font-size: 14px; }
+  .letter { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+            background: var(--sel); color: #fff; font-size: 11px; font-weight: 700; flex: none; }
+  .search { display: flex; gap: 6px; margin-bottom: 12px; }
+  .search input { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 6px 6px; border-bottom: 1px solid var(--border); vertical-align: top; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { position: sticky; top: -14px; background: var(--surface); font-weight: 600; z-index: 1; }
+  tr.group td { background: var(--bg); font-weight: 600; color: var(--text-2); text-align: left;
+                font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  tr.active td { background: #eef4fc; }
+  .vname { display: flex; gap: 4px; align-items: flex-start; }
+  .vname .t { flex: 1; }
+  .axbtn { font: 600 10px/1 inherit; border: 1px solid var(--border); background: var(--surface);
+           color: var(--text-2); border-radius: 4px; padding: 3px 4px; cursor: pointer; }
+  .axbtn.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .pbar { height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; position: relative; }
+  .pbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--text-2); }
+  .pct { color: var(--muted); font-size: 10.5px; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 16px; }
+  .chart-card { padding: 14px 16px; }
+  .chart { height: 380px; }
+  .vpick { position: relative; }
+  .vp-btn { font: inherit; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            width: 340px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+            background: var(--surface); cursor: pointer; text-align: left; }
+  .vp-btn .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vp-btn .car { color: var(--text-2); font-size: 11px; }
+  .vp-panel { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 2000; width: 380px;
+              max-height: 460px; overflow: auto; background: var(--surface); border: 1px solid var(--border);
+              border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 6px; }
+  .vpick.open .vp-panel { display: block; }
+  .vp-top { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+            color: var(--text-2); padding: 8px 8px 4px; }
+  .vp-sub { font: inherit; font-weight: 600; width: 100%; text-align: left; border: 0; background: none;
+            padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 6px; }
+  .vp-sub:hover, .vp-item:hover { background: var(--bg); }
+  .vp-sub .tw { display: inline-block; width: 12px; color: var(--text-2); transition: transform .15s; }
+  .vp-sub.open .tw { transform: rotate(90deg); }
+  .vp-sub .n { color: var(--muted); font-weight: 400; }
+  .vp-items { display: none; padding-left: 18px; }
+  .vp-sub.open + .vp-items { display: block; }
+  .vp-item { font: inherit; display: block; width: 100%; text-align: left; border: 0; background: none;
+             padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .vp-item.on { background: var(--accent-soft); font-weight: 600; }
+  .vp-row { display: flex; align-items: center; gap: 4px; }
+  .vp-row .vp-item { flex: 1; }
+  .normbtn { font: inherit; font-size: 10.5px; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--border);
+             border-radius: 999px; background: var(--surface); color: var(--text-2); cursor: pointer; flex: none; }
+  .normbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .vp-item.other { color: var(--muted); }
+  body.single #ctrl-y, body.single #swap, body.single #scatter-card { display: none; }
+  .sn-only { display: none !important; }
+  body.sn .sn-only { display: flex !important; }
+  body.sn .card.sn-only { display: block !important; }
+  .composer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end;
+              padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  tr.sn-sum td { font-size: 11.5px; color: var(--text-2); background: #f6fbfe; padding-top: 6px; padding-bottom: 6px; }
+  tr.sn-sum td:not(:first-child) { white-space: nowrap; }
+  tr.sn-sum .two { line-height: 1.25; }
+  th .code { font-size: 10.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; margin-top: 2px; }
+  .composer .ttl { font-weight: 700; font-size: 13px; align-self: center; color: #0b4a75; }
+  .chipset { display: inline-flex; gap: 4px; }
+  .chipset button { font: inherit; font-size: 12.5px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px;
+                    background: var(--surface); cursor: pointer; }
+  .chipset button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .composer .warn { font-size: 11.5px; color: #a15c00; max-width: 260px; align-self: center; }
+  .composer .assume { font-size: 11.5px; color: var(--text-2); max-width: 340px; align-self: center; }
+  body.single #rank-card { grid-column: 1 / -1; }
+  tr.group.top td { background: var(--accent-soft); font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+  tr.group.sub td { cursor: pointer; }
+  tr.group.sub td .tw { display: inline-block; width: 12px; transition: transform .15s; }
+  tr.group.sub.open td .tw { transform: rotate(90deg); }
+  .infobtn { font: 600 11px/1 Georgia, serif; font-style: italic; width: 17px; height: 17px; flex: none;
+             border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); background: var(--surface);
+             cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .infobtn:hover, .infobtn.on { background: var(--accent); color: #fff; }
+  #info-pop { display: none; position: fixed; z-index: 3000; width: 320px; background: var(--surface);
+              border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(15,60,100,.18);
+              padding: 12px 14px; font-size: 13px; }
+  #info-pop.open { display: block; }
+  #info-pop h4 { margin: 0 24px 6px 0; font-size: 13.5px; }
+  #info-pop p { margin: 0 0 8px; }
+  #info-pop .src { color: var(--text-2); font-size: 12px; margin: 0; }
+  #info-pop .x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--text-2); }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; text-transform: none; letter-spacing: 0;
+              font-weight: 500; color: var(--text); padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+              background: var(--surface); cursor: pointer; }
+  .sw-ft { display: inline-block; width: 22px; height: 12px; border: 1.8px solid #f2a900; border-radius: 2px; }
+  .boro-label { font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #5f6368;
+                text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  #map { background: #d5d9de; }
+  .boro-label.nbr { font-weight: 500; font-size: 10.5px; color: #9aa0a6; letter-spacing: .05em; }
+  .chart-msg { color: var(--text-2); font-size: 13px; padding: 24px 0; }
+  .legend { background: rgba(255,255,255,.95); padding: 10px 12px; border-radius: 8px;
+            border: 1px solid var(--border); font-size: 11.5px; color: var(--text); max-width: 300px; }
+  .legend .ttl { font-weight: 600; margin-bottom: 6px; }
+  .seq { display: flex; flex-direction: column; gap: 2px; }
+  .seq div { display: flex; align-items: center; gap: 6px; }
+  .sw { width: 18px; height: 12px; border-radius: 2px; flex: none; }
+  .nodata { background: repeating-linear-gradient(45deg,#fff 0 3px,#d0d4da 3px 4px); border: 1px solid #c4c9d0; }
+  .biv { display: grid; grid-template-columns: auto repeat(3, 46px); gap: 2px; align-items: center; }
+  .biv .c { width: 46px; height: 24px; border-radius: 2px; }
+  .biv .yl { font-size: 10px; color: var(--text-2); text-align: right; padding-right: 4px; white-space: nowrap; }
+  .biv .xl { font-size: 9.5px; color: var(--text-2); text-align: center; line-height: 1.2; align-self: start; }
+  .axis-name { font-size: 10.5px; color: var(--text-2); margin-top: 4px; }
+  .sel-label { background: var(--sel); color: #fff; border: 2px solid #fff; border-radius: 50%;
+               width: 22px !important; height: 22px !important; margin: -11px 0 0 -11px !important;
+               display: grid; place-items: center; font: 700 11px/1 sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .leaflet-tooltip { font-size: 12px; }
+  footer { padding: 0 24px 28px; color: var(--text-2); font-size: 12px; }
+  footer details { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  footer dt { font-weight: 600; color: var(--text); margin-top: 8px; }
+  footer dd { margin: 2px 0 0; }
+  @media (max-width: 1000px) {
+    main, .charts { grid-template-columns: 1fr; padding-left: 16px; padding-right: 16px; }
+    .controls, header, footer { padding-left: 16px; padding-right: 16px; }
+    #map { height: 480px; } .panel { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div id="info-pop" role="dialog" aria-live="polite"></div>
+<header>
+  <h1>NYC Affordable Housing Explorer</h1>
+  <p>Where has affordable housing been built, and how does it line up with neighborhood need?
+     Compare any two indicators on one bivariate map, switch between community districts,
+     neighborhoods and census tracts, and click areas to compare them side by side.</p>
+</header>
+
+<div class="controls">
+  <div class="ctrl"><label>Geography</label><div class="seg" id="scale-seg"></div></div>
+  <div class="ctrl"><label>Borough</label><select id="boro"></select></div>
+  <div class="ctrl"><label>Overlay</label><label class="chk"><input type="checkbox" id="ft-toggle" checked> Fast Track districts</label></div>
+  <div class="ctrl"><label>Map</label><div class="seg" id="mode-seg">
+      <button data-v="single">Single variable</button><button data-v="bivariate">Bivariate</button></div></div>
+  <div class="ctrl" id="ctrl-x" hidden><label id="xlab">Variable X (blue)</label><div class="vpick" id="xvar"></div></div>
+  <div class="ctrl" id="ctrl-y" hidden><label>Variable Y (red)</label><div class="vpick" id="yvar"></div></div>
+  <div class="composer sn-only" id="composer">
+    <span class="ttl">Supply &amp; demand</span>
+    <div class="ctrl"><label>Need: income bands</label><div class="chipset" id="sn-bands">
+      <button data-b="0">0–30%</button><button data-b="1">31–50%</button><button data-b="2">51–80%</button></div></div>
+    <div class="ctrl"><label>Need: households</label><select id="sn-need">
+      <option value="b">Cost-burdened renters (&gt;30% of income)</option><option value="r">All renter households</option></select></div>
+    <div class="ctrl"><label>Supply: HPD units (same bands)</label><div class="chipset" id="sn-supply">
+      <button data-s="nc">New construction</button><button data-s="pr">Preservation</button></div></div>
+    <div class="ctrl"><label>Show on map</label><div class="seg" id="sn-metric">
+      <button data-m="sn_unmet">% of need not met</button><button data-m="sn_index">Supply ÷ need, × NYC rate</button></div></div>
+    <span class="warn" id="sn-warn"></span>
+    <span class="assume">Assumes every selected unit went to a household in the selected group. Units built 2014–2025 are compared
+      with households counted in 2019–2023, band by band (a surplus in one band does not cover another).</span>
+  </div>
+</div>
+
+<main>
+  <div class="card map-card"><div class="map-title" id="map-title"></div><div id="map"></div></div>
+  <div class="card panel">
+    <h2>Compare areas</h2>
+    <p class="hint" id="cmp-hint">Click up to 3 areas on the map or charts, or search below. Use the X / Y buttons to map an indicator.</p>
+    <div class="search"><input id="search" list="area-list" placeholder="Search an area by name…"><datalist id="area-list"></datalist></div>
+    <div class="chips" id="chips"></div>
+    <div id="table"></div>
+  </div>
+</main>
+
+<section class="charts">
+  <div class="card chart-card" id="scatter-card"><h2 id="scatter-title">X vs Y</h2><p class="hint" id="scatter-sub"></p><div id="scatter" class="chart"></div></div>
+  <div class="card chart-card" id="rank-card"><h2 id="rank-title">Ranking</h2><p class="hint" id="rank-sub"></p><div id="rank" class="chart"></div></div>
+  <div class="card chart-card"><h2>Need not met, by band (your selection)</h2>
+    <p class="hint" id="sn-chart-sub">Share of the selected need in each income band not matched by the selected supply, for NYC and the selected areas.</p>
+    <div id="sn-chart" class="chart"></div></div>
+  <div class="card chart-card"><h2>Coverage by AMI band</h2>
+    <p class="hint">New units per 1,000 renter households in the same income band, for NYC and the selected areas.</p>
+    <div id="band-cov" class="chart"></div></div>
+  <div class="card chart-card"><h2>Who is being built for vs who needs it</h2>
+    <p class="hint">Band mix of new 0–80% AMI units (Units) next to the band mix of renter households under 80% HAMFI (Renters). n = the total each bar is a share of; read small n with caution.</p>
+    <div id="band-mix" class="chart"></div></div>
+  <div class="card chart-card"><h2>Unit sizes built vs household sizes</h2>
+    <p class="hint">Bedroom mix of HPD new-construction units next to renter households by size (ACS). Paired as studio ↔ 1 person,
+      1BR ↔ 2, 2BR ↔ 3–4, 3BR+ ↔ 5+; a simplification, since occupancy rules overlap. n = the total each bar is a share of.</p>
+    <div id="size-mix" class="chart"></div></div>
+</section>
+
+<footer>
+  <details>
+    <summary><b>Data and definitions</b></summary>
+    <dl id="defs"></dl>
+  </details>
+</footer>
+
+<script>
+const D = __DATA__;
+
+// ---------- palettes ---------------------------------------------------
+// Sequential (single variable): one blue hue, light -> dark, 5 quantile classes.
+const SEQ = ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+// Bivariate 3x3: BIV[y][x], x = blue axis, y = red axis; both high = purple.
+const BIV = [["#e4dcef", "#92aee2", "#3f7fd6"],
+             ["#de909d", "#9672a6", "#4d54ae"],
+             ["#d8434b", "#9a3668", "#5b2a86"]];
+const LEVEL = ["Low", "Mid", "High"];
+// Supply vs need: unmet share (red, quantiles) and supply/need relative to NYC (diverging, fixed cuts at 0.5/0.8/1.25/2).
+const UNMET = ["#fee5d9", "#fcae91", "#fb6a4a", "#de2d26", "#a50f15"];
+const DIV = ["#c0392b", "#f1a99b", "#efe3c4", "#9cc5ea", "#1f6fb5"];
+const DIV_BRK = [0.5, 0.8, 1.25, 2];
+const DIV_LAB = ["under 0.5 × NYC rate", "0.5 – 0.8 × NYC rate", "0.8 – 1.25 × NYC rate (about the same)", "1.25 – 2 × NYC rate", "over 2 × NYC rate"];
+// Unmet share: fixed cuts, because many areas sit at exactly 100% (no matching units at all).
+const UNMET_BRK = [75, 90, 97, 99.95];
+const UNMET_LAB = ["75% or less", "75–90%", "90–97%", "97% to just under 100%", "100% (no matching units)"];
+const LETTERS = ["A", "B", "C"];
+// Short codes used in the charts: "BX CB 1", "JIA 26" (park areas), NTA codes, "BX Tract 20.01".
+const COUNTY_BORO = { "005": "BX", "047": "BK", "061": "MN", "081": "QN", "085": "SI" };
+function areaCode(f) {
+  const id = f.properties.id;
+  if (state.scale === "CDTA") {
+    const n = parseInt(id.slice(2), 10);
+    return /\(JIA/.test(f.properties.name) ? `${id.slice(0, 2)} JIA ${n}` : `${id.slice(0, 2)} CB ${n}`;
+  }
+  if (state.scale === "NTA") return id;
+  const t = parseInt(id.slice(5), 10) / 100;
+  return `${COUNTY_BORO[id.slice(2, 5)] || ""} Tract ${Number.isInteger(t) ? t : t.toFixed(2)}`.trim();
+}
+const BORO_ORDER = ["Bronx", "Brooklyn", "Manhattan", "Queens", "Staten Island"];
+
+// ---------- Supply vs need: virtual variables filled from the composer -----------
+const SN_GROUP = "Supply & demand (your selection)";
+const SN_DEFS = [
+  { key: "sn_unmet", label: "Need not met by selected supply (%)", fmt: "pct",
+    note: "Σ over selected bands of max(need − supply, 0) ÷ Σ need. Need = selected renter households; supply = selected HPD units in the same bands." },
+  { key: "sn_index", label: "Supply ÷ need (× NYC rate)", fmt: "ratio",
+    note: "(Selected units ÷ selected households) in the area ÷ the same ratio for NYC. 2.0 × NYC rate = twice the citywide rate; 0.5 × = half." },
+  { key: "sn_need", label: "Selected need (households)", fmt: "count", note: "Sum of the selected renter households across the selected income bands (CHAS 2019–2023)." },
+  { key: "sn_supply", label: "Selected supply (units)", fmt: "count", note: "Sum of the selected HPD units (2014–2025) in the selected income bands." },
+];
+SN_DEFS.forEach(d => D.vars.push({ ...d, group: SN_GROUP }));
+Object.values(D.scales).forEach(sc => sc.features.forEach(f => SN_DEFS.forEach(() => f.properties.v.push(null))));
+SN_DEFS.forEach(() => D.city.push(null));
+Object.assign(D.info = D.info || {}, {
+  sn_unmet: { why: "How much of the selected group's housing need would remain if every selected unit had gone to one of these households. Near 100% means supply is tiny relative to need.",
+              src: "HPD Affordable Housing Production by Building (2014–2025) and HUD CHAS 2019–2023, Table 8." },
+  sn_index: { why: "Whether an area received more or less supply relative to its need than the city as a whole. Above 1 = more than its fair share at the citywide rate; below 1 = less.",
+              src: "HPD Affordable Housing Production by Building (2014–2025) and HUD CHAS 2019–2023, Table 8." },
+  sn_need: { why: "The size of the need you selected, in households.", src: "HUD CHAS 2019–2023, Table 8." },
+  sn_supply: { why: "The supply you selected, in units, counted only in the income bands you selected.", src: "HPD Affordable Housing Production by Building (2014–2025)." },
+});
+const SN = { bands: [true, true, true], need: "b", supply: { nc: true, pr: false }, metric: "sn_unmet" };
+const SN_BAND = [["ami_nc_eli", "ami_pr_eli", "chas_r1", "chas_b1"], ["ami_nc_vli", "ami_pr_vli", "chas_r2", "chas_b2"],
+                 ["ami_nc_li", "ami_pr_li", "chas_r3", "chas_b3"]];
+const SN_LABEL = ["0–30% AMI", "31–50% AMI", "51–80% AMI"];
+const SN_MAPPABLE = ["sn_unmet", "sn_index"];            // sn_need / sn_supply are reference rows only
+const isSNmap = () => state.mode === "single" && SN_MAPPABLE.includes(state.x);   // fixed-cut palette + composer
+// Variables that enter the supply ÷ need ratio: pairing them with it on a bivariate map is circular.
+const SN_INPUTS = new Set(["ami_nc_eli", "ami_nc_vli", "ami_nc_li", "ami_pr_eli", "ami_pr_vli", "ami_pr_li",
+  "chas_r1", "chas_r2", "chas_r3", "chas_b1", "chas_b2", "chas_b3", "eli_share_units", "eli_share_need", "sn_unmet", "sn_need", "sn_supply"]);
+
+const VARS = D.vars, VIDX = Object.fromEntries(VARS.map((v, i) => [v.key, i]));
+function snParts(v) {     // per-band [need, supply] for one value array
+  return SN_BAND.map(([nc, pr, r, b], j) => {
+    if (!SN.bands[j]) return null;
+    const need = v[VIDX[SN.need === "b" ? b : r]] || 0;
+    const sup = (SN.supply.nc ? v[VIDX[nc]] || 0 : 0) + (SN.supply.pr ? v[VIDX[pr]] || 0 : 0);
+    return [need, sup];
+  });
+}
+function computeSN() {
+  const MIN = D.meta.chas_min_den || 50, POP = VIDX.population;
+  const tot = v => snParts(v).filter(Boolean).reduce((a, [n, s]) => [a[0] + n, a[1] + s, a[2] + Math.max(n - s, 0)], [0, 0, 0]);
+  const [cN, cS] = tot(D.city), cRate = cN ? cS / cN : null;
+  const put = (v, ok) => {
+    const [N, S, U] = tot(v), good = ok && N >= MIN;
+    v[VIDX.sn_need] = N; v[VIDX.sn_supply] = S;
+    v[VIDX.sn_unmet] = good ? 100 * U / N : null;
+    v[VIDX.sn_index] = good && cRate ? (S / N) / cRate : null;
+  };
+  Object.values(D.scales).forEach(sc => sc.features.forEach(f => put(f.properties.v, (f.properties.v[POP] || 0) >= 100)));
+  put(D.city, true);
+}
+computeSN();
+const state = { scale: "NTA", boro: "All", mode: "bivariate",
+                x: "hpd_nc_units__n", y: "poverty_pct", sel: [] };
+// One variable list grouped by topic. Count variables carry a normalized twin ("key__n",
+// per 1,000 households); the ÷ toggle next to a variable switches between the two everywhere.
+const BASE = VARS.filter(v => !v.normOf);
+const GROUPS = [];
+BASE.forEach(v => { let g = GROUPS.find(x => x.name === v.group); if (!g) GROUPS.push(g = { name: v.group, keys: [] }); g.keys.push(v.key); });
+GROUPS.unshift(GROUPS.splice(GROUPS.findIndex(g => g.name === SN_GROUP), 1)[0]);
+const NORM = new Set(["hpd_nc_units"]);
+const baseOf = k => (V(k) && V(k).normOf) || k;
+const effKey = k => (NORM.has(k) && V(k).norm) ? V(k).norm : k;
+const subOf = key => (V(baseOf(key)) || {}).group;
+const openGroups = new Set();   // compare-table subgroups the user has expanded
+
+// ---------- formatting ---------------------------------------------------
+function fmt(v, f) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  if (f === "count") return Math.round(v).toLocaleString("en-US");
+  if (f === "usd") return "$" + Math.round(v).toLocaleString("en-US");
+  if (f === "rent") return "$" + Math.round(v).toLocaleString("en-US") + (v >= 3500 ? "+" : "");
+  if (f === "pct") return v.toFixed(1) + "%";
+  if (f === "ratio") return v.toFixed(2) + " × NYC rate";
+  return v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+function fmtShort(v, f) {
+  if (v === null) return "—";
+  if (f === "usd") return v >= 1000 ? "$" + Math.round(v / 1000) + "k" : "$" + Math.round(v);
+  if (f === "rent") return "$" + (v / 1000).toFixed(1) + "k" + (v >= 3500 ? "+" : "");
+  if (f === "pct") return (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)) + "%";
+  if (f === "ratio") return v.toFixed(v < 10 ? 1 : 0) + " ×";
+  if (f === "count") return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "k" : String(Math.round(v));
+  return v < 10 ? v.toFixed(1) : String(Math.round(v));
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const val = (f, key) => f.properties.v[VIDX[key]];
+const V = key => VARS[VIDX[key]];
+
+// ---------- classification ---------------------------------------------
+// Quantile breaks that survive heavy ties (e.g. 70% of tracts with 0 units):
+// if the minimum value alone fills a class, it becomes its own class and the
+// remaining values are split into the other k-1 classes.
+function quantile(sorted, p) {
+  const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+function breaks(values, k) {
+  const v = values.filter(x => x !== null).sort((a, b) => a - b);
+  if (v.length === 0 || k <= 1) return [];
+  const min = v[0], nMin = v.filter(x => x === min).length;
+  if (nMin / v.length >= 1 / k && nMin < v.length) {
+    return [min, ...breaks(v.filter(x => x > min), k - 1)];
+  }
+  const b = [];
+  for (let i = 1; i < k; i++) {
+    const q = quantile(v, i / k);
+    if (!b.length || q > b[b.length - 1]) b.push(q);
+  }
+  return b;
+}
+const classOf = (v, b) => v === null ? null : b.filter(x => v > x).length;
+
+// Breaks are always computed citywide for the current geography, so colors do
+// not shift when the borough filter changes.
+let BRK = { x: [], y: [] };
+function computeBreaks() {
+  const feats = D.scales[state.scale].features;
+  if (isSNmap()) {
+    BRK.y = [];
+    BRK.x = (state.x === "sn_index" ? DIV_BRK : UNMET_BRK).slice();
+    return;
+  }
+  const k = state.mode === "bivariate" ? 3 : 5;
+  let fx = feats, fy = feats;
+  if (state.mode === "bivariate") {   // classify only areas that have both values
+    fx = fy = feats.filter(f => val(f, state.x) !== null && val(f, state.y) !== null);
+  }
+  BRK.x = breaks(fx.map(f => val(f, state.x)), k);
+  BRK.y = state.mode === "bivariate" ? breaks(fy.map(f => val(f, state.y)), 3) : [];
+}
+function fillOf(f) {
+  const cx = classOf(val(f, state.x), BRK.x);
+  if (isSNmap()) return cx === null ? null : (state.x === "sn_index" ? DIV : UNMET)[Math.min(cx, 4)];
+  if (state.mode === "single") return cx === null ? null : SEQ[Math.min(cx, SEQ.length - 1)];
+  const cy = classOf(val(f, state.y), BRK.y);
+  if (cx === null || cy === null) return null;
+  return BIV[Math.min(cy, 2)][Math.min(cx, 2)];
+}
+function classText(f) {
+  if (state.mode !== "bivariate") return "";
+  const cx = classOf(val(f, state.x), BRK.x), cy = classOf(val(f, state.y), BRK.y);
+  if (cx === null || cy === null) return "Not classified (missing data)";
+  return `${LEVEL[Math.min(cx, 2)]} X · ${LEVEL[Math.min(cy, 2)]} Y`;
+}
+
+// ---------- percentile ranks (for the compare table) -------------------
+let PCT = {};
+function computePercentiles() {
+  PCT = {};
+  const feats = D.scales[state.scale].features;
+  VARS.forEach((v, i) => {
+    const vals = feats.map(f => f.properties.v[i]).filter(x => x !== null).sort((a, b) => a - b);
+    PCT[v.key] = x => {
+      if (x === null || !vals.length) return null;
+      let lo = 0, hi = vals.length;          // share of areas with a lower or equal value
+      while (lo < hi) { const m = (lo + hi) >> 1; if (vals[m] <= x) lo = m + 1; else hi = m; }
+      return Math.round(100 * lo / vals.length);
+    };
+  });
+}
+
+// ---------- map ----------------------------------------------------------
+const map = L.map("map", { zoomSnap: 0.25, preferCanvas: false }).setView([40.70, -73.95], 10.5);
+// Built-in basemap (NYC land by borough, from the tract layer) so the map never depends on an outside tile server.
+map.createPane("base"); map.getPane("base").style.zIndex = 150; map.getPane("base").style.pointerEvents = "none";
+L.geoJSON(D.surround, { pane: "base", interactive: false,            // neighbouring counties (NJ, Long Island, Westchester)
+  style: { fillColor: "#f4f4f4", fillOpacity: 1, color: "#c4c8cd", weight: 0.8 } }).addTo(map);
+L.geoJSON(D.basemap, { pane: "base", interactive: false,
+  style: { fillColor: "#f6f6f6", fillOpacity: 1, color: "#b8bdc3", weight: 1 } }).addTo(map);
+const boroLabels = L.layerGroup(D.basemap.features.map(f => L.marker(f.properties.lp, { interactive: false, keyboard: false,
+  icon: L.divIcon({ className: "boro-label", html: esc(f.properties.name), iconSize: null }) })));
+// Fade everything outside the five boroughs: a white veil with NYC cut out, above any basemap, below the data.
+map.createPane("fade"); map.getPane("fade").style.zIndex = 260; map.getPane("fade").style.pointerEvents = "none";
+(() => {
+  const holes = [];
+  D.basemap.features.forEach(f => {
+    const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+    polys.forEach(p => holes.push(p[0].map(([x, y]) => [y, x])));
+  });
+  const world = [[-89, -179], [-89, 179], [89, 179], [89, -179]];
+  L.polygon([world, ...holes], { pane: "fade", interactive: false, stroke: false,
+    fillColor: "#ffffff", fillOpacity: 0.4 }).addTo(map);
+})();
+const nbrLabels = L.layerGroup(D.surround.features
+  .filter(f => ["Bergen", "Hudson", "Essex", "Union", "Middlesex", "Monmouth", "Nassau", "Westchester"].includes(f.properties.name))
+  .map(f => L.marker(f.properties.lp, { interactive: false, keyboard: false,
+    icon: L.divIcon({ className: "boro-label nbr", html: esc(f.properties.name), iconSize: null }) })));
+// No outside tile server: CARTO now returns "API KEY REQUIRED" watermark tiles to keyless requests,
+// so the built-in basemap (NYC land + neighbouring counties) is the only basemap, with its own labels.
+boroLabels.addTo(map); nbrLabels.addTo(map);
+map.attributionControl.addAttribution("Basemap: NYC census tracts; U.S. Census Bureau county boundaries");
+
+// Affordable Housing Fast Track districts (outline overlay)
+map.createPane("ft"); map.getPane("ft").style.zIndex = 440; map.getPane("ft").style.pointerEvents = "none";
+const ftLayer = L.geoJSON(D.fasttrack, { pane: "ft", interactive: false,
+  style: { fill: false, fillOpacity: 0, color: "#f2a900", weight: 1.8, opacity: 1 } });
+function syncFT() {
+  const on = document.getElementById("ft-toggle").checked;
+  on ? ftLayer.addTo(map) : map.removeLayer(ftLayer);
+  drawLegend();
+}
+
+let geoLayer = null, labelLayer = L.layerGroup().addTo(map);
+const visible = () => D.scales[state.scale].features
+  .filter(f => state.boro === "All" || f.properties.boro === state.boro);
+
+function styleOf(f) {
+  const fill = fillOf(f), selected = state.sel.includes(f.properties.id);
+  const thin = state.scale === "Tract" ? 0.35 : 0.7;
+  return fill === null
+    ? { fillColor: "#ffffff", fillOpacity: 0.55, color: selected ? "#111" : "#b9bec6",
+        weight: selected ? 3 : thin, dashArray: selected ? null : "2 3" }
+    : { fillColor: fill, fillOpacity: 0.88, color: selected ? "#111" : "#ffffff",
+        weight: selected ? 3 : thin, dashArray: null };
+}
+function tooltipOf(f) {
+  const p = f.properties, x = V(state.x), y = V(state.y);
+  let h = `<b>${esc(p.name)}</b><br><span style="color:#5f6368">${esc(p.boro)}</span><br>`;
+  h += `${esc(x.label)}: <b>${fmt(val(f, state.x), x.fmt)}</b>`;
+  if (state.mode === "bivariate") h += `<br>${esc(y.label)}: <b>${fmt(val(f, state.y), y.fmt)}</b>`;
+  if (p.ft) h += `<br><span style="color:#b07a00">◆ Affordable Housing Fast Track district (${esc(p.ft)})</span>`;
+  const c = classText(f); if (c) h += `<br><span style="color:#5f6368">${c}</span>`;
+  return h + `<br><span style="color:#9aa0a6;font-size:11px">Click to ${state.sel.includes(p.id) ? "remove from" : "add to"} comparison</span>`;
+}
+// Hover: one shared tooltip and a separate outline layer. Re-ordering the hovered path (bringToFront)
+// made browsers miss mouseout events, which left tooltips stuck on the map.
+map.createPane("hover"); map.getPane("hover").style.zIndex = 445; map.getPane("hover").style.pointerEvents = "none";
+const hoverTip = L.tooltip({ direction: "top", offset: [0, -12], opacity: 0.97 });
+let hoverLine = null, hoverId = null;
+function hideHover() {
+  map.closeTooltip(hoverTip);
+  if (hoverLine) { map.removeLayer(hoverLine); hoverLine = null; }
+  hoverId = null;
+}
+function showHover(f, latlng) {
+  if (hoverId !== f.properties.id) {
+    if (hoverLine) map.removeLayer(hoverLine);
+    hoverLine = L.geoJSON(f, { pane: "hover", interactive: false, style: { fill: false, color: "#111", weight: 2.5 } }).addTo(map);
+    hoverId = f.properties.id;
+  }
+  hoverTip.setContent(tooltipOf(f)).setLatLng(latlng);
+  if (!map.hasLayer(hoverTip)) map.openTooltip(hoverTip);
+}
+map.on("mouseout", hideHover);
+map.on("movestart zoomstart", hideHover);
+function buildLayer(fit) {
+  hideHover();
+  if (geoLayer) map.removeLayer(geoLayer);
+  geoLayer = L.geoJSON({ type: "FeatureCollection", features: visible() }, {
+    style: styleOf,
+    onEachFeature: (f, layer) => {
+      layer.on("click", () => { toggleSel(f.properties.id); hoverTip.setContent(tooltipOf(f)); });
+      layer.on("mouseover mousemove", e => showHover(f, e.latlng));
+      layer.on("mouseout", hideHover);
+    }
+  }).addTo(map);
+  raiseSelected();
+  if (fit) map.fitBounds(geoLayer.getBounds(), { padding: [12, 12] });
+}
+function restyle() { if (geoLayer) { geoLayer.setStyle(styleOf); raiseSelected(); } if (hoverId) hideHover(); }
+function raiseSelected() {
+  if (!geoLayer) return;
+  geoLayer.eachLayer(l => { if (state.sel.includes(l.feature.properties.id)) l.bringToFront(); });
+}
+function drawLabels() {
+  labelLayer.clearLayers();
+  state.sel.forEach((id, i) => {
+    const f = featById(id); if (!f) return;
+    L.marker(f.properties.lp, { interactive: false,
+      icon: L.divIcon({ className: "sel-label", html: LETTERS[i] }) }).addTo(labelLayer);
+  });
+}
+
+// ---------- legend -------------------------------------------------------
+const legend = L.control({ position: "bottomleft" });
+legend.onAdd = () => { const d = L.DomUtil.create("div", "legend"); d.id = "legend"; return d; };
+legend.addTo(map);
+function rangeLabels(b, f, feats, key) {
+  const vals = feats.map(x => val(x, key)).filter(x => x !== null);
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  const edges = [mn, ...b, mx], out = [];
+  for (let i = 0; i < edges.length - 1; i++) {
+    if (i === 0 && b.length && b[0] === mn) { out.push(fmtShort(mn, f)); continue; }
+    const lo = (i === 1 && b[0] === mn) ? ">" + fmtShort(edges[i], f) : fmtShort(edges[i], f);
+    out.push(`${lo}–${fmtShort(edges[i + 1], f)}`);
+  }
+  return out;
+}
+function drawLegend() {
+  const el = document.getElementById("legend"), feats = D.scales[state.scale].features;
+  const x = V(state.x), y = V(state.y);
+  const nodata = `<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><span class="sw nodata"></span>No data / under ${D.meta.min_pop || 100} residents</div>` +
+    (document.getElementById("ft-toggle").checked ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span class="sw-ft"></span>Affordable Housing Fast Track district (12, from Jan 2027)</div>` : "");
+  if (isSNmap()) {
+    const isIdx = state.x === "sn_index";
+    const labs = isIdx ? DIV_LAB : UNMET_LAB;
+    const pal = isIdx ? DIV : UNMET;
+    el.innerHTML = `<div class="ttl">${esc(x.label)}</div><div class="seq">` +
+      labs.map((l, i) => `<div><span class="sw" style="background:${pal[i]}"></span>${l}</div>`).join("") +
+      `</div><div class="axis-name">${isIdx ? "Fixed cuts; NYC itself = 1.0 × NYC rate" : "Fixed cuts; NYC = " + fmt(D.city[VIDX.sn_unmet], "pct")} ·
+        ${esc(snSummary())}</div>` + nodata;
+    return;
+  }
+  if (state.mode === "single") {
+    const labs = rangeLabels(BRK.x, x.fmt, feats, state.x);
+    el.innerHTML = `<div class="ttl">${esc(x.label)}</div><div class="seq">` +
+      labs.map((l, i) => `<div><span class="sw" style="background:${SEQ[i]}"></span>${l}</div>`).join("") +
+      `</div><div class="axis-name">Quantile classes, citywide ${esc(D.scales[state.scale].label)}</div>` + nodata;
+    return;
+  }
+  const both = feats.filter(f => val(f, state.x) !== null && val(f, state.y) !== null);
+  const lx = rangeLabels(BRK.x, x.fmt, both, state.x), ly = rangeLabels(BRK.y, y.fmt, both, state.y);
+  let g = "";
+  for (let r = 2; r >= 0; r--) {
+    g += `<div class="yl">${ly[r] || ""}</div>`;
+    for (let c = 0; c < 3; c++) g += `<div class="c" style="background:${BIV[r][c]}" title="${LEVEL[c]} X · ${LEVEL[r]} Y"></div>`;
+  }
+  g += `<div></div>` + [0, 1, 2].map(c => `<div class="xl">${lx[c] || ""}</div>`).join("");
+  el.innerHTML = `<div class="ttl">Bivariate map (tertiles)</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;color:#5f6368">Y ↑ ${esc(y.label)}</div>
+      <div class="biv">${g}</div></div>
+    <div class="axis-name">X → ${esc(x.label)}</div>
+    <div class="axis-name" style="margin-top:6px">
+      <b style="color:#5b2a86">Purple</b> = high X &amp; high Y ·
+      <b style="color:#3f7fd6">Blue</b> = high X only ·
+      <b style="color:#d8434b">Red</b> = high Y only</div>` + nodata;
+}
+
+// ---------- selection ----------------------------------------------------
+const featById = id => D.scales[state.scale].features.find(f => f.properties.id === id);
+function toggleSel(id) {
+  const i = state.sel.indexOf(id);
+  if (i >= 0) state.sel.splice(i, 1);
+  else { if (state.sel.length >= 3) state.sel.shift(); state.sel.push(id); }
+  onSelectionChange();
+}
+function onSelectionChange() { restyle(); drawLabels(); drawChips(); drawTable(); drawCharts(); }
+function drawChips() {
+  document.getElementById("chips").innerHTML = state.sel.map((id, i) => {
+    const f = featById(id);
+    return `<span class="chip"><span class="letter">${LETTERS[i]}</span><span class="nm" title="${esc(f.properties.name)}">${esc(f.properties.name)}</span><button data-id="${esc(id)}" title="Remove">×</button></span>`;
+  }).join("") || `<span class="hint" style="margin:0">No areas selected — values for NYC are shown.</span>`;
+  document.querySelectorAll("#chips button").forEach(b => b.onclick = () => toggleSel(b.dataset.id));
+}
+function fillSearch() {
+  const opts = visible().map(f => f.properties.name).sort();
+  document.getElementById("area-list").innerHTML = opts.map(n => `<option value="${esc(n)}">`).join("");
+}
+document.getElementById("search").addEventListener("change", e => {
+  const f = visible().find(x => x.properties.name === e.target.value);
+  if (f && !state.sel.includes(f.properties.id)) toggleSel(f.properties.id);
+  e.target.value = "";
+});
+
+// ---------- compare table ------------------------------------------------
+function drawTable() {
+  const sel = state.sel.map(featById).filter(Boolean), span = sel.length + 2;
+  const single = state.mode !== "bivariate";
+  const bx = baseOf(state.x), by = single ? null : baseOf(state.y);
+  let h = `<table><thead><tr><th>Indicator</th>` +
+    sel.map((f, i) => `<th><span class="letter">${LETTERS[i]}</span><div class="code">${esc(areaCode(f))}</div></th>`).join("") +
+    `<th>NYC</th></tr></thead><tbody>`;
+  GROUPS.forEach(g => {
+    const hasActive = g.keys.includes(bx) || g.keys.includes(by);
+    const open = openGroups.has(g.name) || (hasActive && !closedActive.has(g.name));
+    h += `<tr class="group sub ${open ? "open" : ""}" data-g="${esc(g.name)}"><td colspan="${span}"><span class="tw">▸</span> ${esc(g.name)}</td></tr>`;
+    if (!open) return;
+    if (g.name === SN_GROUP) {        // one caption line: the need and supply behind the two ratios
+      const pair = v => `<div class="two">${fmt(v[VIDX.sn_need], "count")} hh<br>${fmt(v[VIDX.sn_supply], "count")} units</div>`;
+      h += `<tr class="sn-sum"><td><div class="two">Need (households)<br>Supply (units)</div></td>` +
+        sel.map(f => `<td>${pair(f.properties.v)}</td>`).join("") + `<td>${pair(D.city)}</td></tr>`;
+    }
+    g.keys.filter(k => !["sn_need", "sn_supply"].includes(k)).forEach(base => {
+      const key = effKey(base), v = V(key), i = VIDX[key];
+      const active = base === bx || base === by;
+      const nb = V(base).norm ? `<button class="normbtn ${NORM.has(base) ? "on" : ""}" data-k="${base}"
+          title="${NORM.has(base) ? "Show the raw count" : "Normalize: " + esc(V(V(base).norm).label)}">÷1k HH</button>` : "";
+      const btns = (base.startsWith("sn_") && (!SN_MAPPABLE.includes(base) || (!single && base === "sn_unmet"))) ? ""
+        : single
+        ? `<button class="axbtn ${base === bx ? "on" : ""}" data-ax="x" data-k="${base}" title="Map this indicator">Map</button>`
+        : `<button class="axbtn ${base === bx ? "on" : ""}" data-ax="x" data-k="${base}" title="Map as X">X</button>
+           <button class="axbtn ${base === by ? "on" : ""}" data-ax="y" data-k="${base}" title="Map as Y">Y</button>`;
+      h += `<tr class="${active ? "active" : ""}"><td><div class="vname"><span class="t" title="${esc(v.note)}">${esc(v.label)}</span><button class="infobtn" type="button" data-k="${base}" aria-label="About this indicator">i</button>${nb}${btns}</div></td>`;
+      sel.forEach(f => {
+        const x = f.properties.v[i], p = PCT[key](x);
+        h += `<td>${fmt(x, v.fmt)}${p === null ? "" : `<div class="pbar" title="Higher than ${p}% of ${esc(D.scales[state.scale].label)}"><i style="width:${p}%"></i></div><div class="pct">${p}th pct</div>`}</td>`;
+      });
+      h += `<td>${fmt(D.city[i], v.fmt)}</td></tr>`;
+    });
+  });
+  document.getElementById("table").innerHTML = h + `</tbody></table>`;
+  document.querySelectorAll("#table tr.group.sub").forEach(r => r.onclick = () => {
+    const g = r.dataset.g;
+    if (r.classList.contains("open")) { openGroups.delete(g); closedActive.add(g); }
+    else { openGroups.add(g); closedActive.delete(g); }
+    drawTable();
+  });
+  document.querySelectorAll("#table .axbtn").forEach(b => b.onclick = () => setVar(b.dataset.ax, b.dataset.k));
+  document.querySelectorAll("#table .normbtn").forEach(b => b.onclick = () => toggleNorm(b.dataset.k));
+}
+const closedActive = new Set();   // groups holding the mapped variable that the user collapsed
+
+// ---------- charts -------------------------------------------------------
+function spearman(xs, ys) {
+  const rank = a => { const idx = a.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]), r = new Array(a.length);
+    for (let i = 0; i < idx.length;) { let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+      for (let k = i; k <= j; k++) r[idx[k][1]] = (i + j) / 2; i = j + 1; } return r; };
+  const rx = rank(xs), ry = rank(ys), n = xs.length, mx = rx.reduce((a, b) => a + b) / n, my = ry.reduce((a, b) => a + b) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (rx[i] - mx) * (ry[i] - my); sxx += (rx[i] - mx) ** 2; syy += (ry[i] - my) ** 2; }
+  return sxy / Math.sqrt(sxx * syy);
+}
+const LAYOUT = { margin: { l: 64, r: 16, t: 8, b: 56 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+  font: { family: "-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif", size: 12, color: "#191919" },
+  hoverlabel: { bgcolor: "#fff", bordercolor: "#e2e5ea", font: { color: "#191919" } }, showlegend: false };
+const AX = { gridcolor: "#eef0f3", zeroline: false, linecolor: "#c4c9d0", ticks: "outside", tickcolor: "#c4c9d0", automargin: true };
+const CFG = { displayModeBar: false, responsive: true };
+
+function drawCharts() {
+  if (typeof Plotly === "undefined") {
+    ["scatter", "rank", "band-cov", "band-mix", "size-mix", "sn-chart"].forEach(id => { document.getElementById(id).innerHTML =
+      `<div class="chart-msg">The chart library (Plotly) did not load, so charts cannot be drawn. Check the internet connection, or open the file in a regular browser.</div>`; });
+    return;
+  }
+  drawBandCharts(); drawSNChart();
+  const x = V(state.x), y = V(state.y), feats = visible();
+  if (state.mode !== "bivariate") { drawRank(x, feats); return; }
+  // Scatter: X vs Y
+  const pts = feats.filter(f => val(f, state.x) !== null && val(f, state.y) !== null);
+  const xs = pts.map(f => val(f, state.x)), ys = pts.map(f => val(f, state.y));
+  const size = state.scale === "Tract" ? 6 : 9;
+  const base = { type: "scatter", mode: "markers", x: xs, y: ys, customdata: pts.map(f => f.properties.id),
+    text: pts.map(f => f.properties.name),
+    hovertemplate: `<b>%{text}</b><br>${x.label}: %{x:,.1f}<br>${y.label}: %{y:,.1f}<extra></extra>`,
+    marker: { size, color: pts.map(f => fillOf(f) || "#cfd3d8"), line: { color: "#ffffff", width: 0.8 }, opacity: 0.95 } };
+  const sp = pts.filter(f => state.sel.includes(f.properties.id));
+  const selTrace = { type: "scatter", mode: "markers+text", x: sp.map(f => val(f, state.x)), y: sp.map(f => val(f, state.y)),
+    customdata: sp.map(f => f.properties.id), text: sp.map(f => areaCode(f)),
+    textposition: "top center", textfont: { size: 13, color: "#111" }, hoverinfo: "skip",
+    marker: { size: size + 8, color: sp.map(f => fillOf(f) || "#cfd3d8"), line: { color: "#111", width: 2.5 } } };
+  const shapes = [];
+  if (state.mode === "bivariate") {
+    BRK.x.forEach(b => shapes.push({ type: "line", xref: "x", yref: "paper", x0: b, x1: b, y0: 0, y1: 1, line: { color: "#9aa0a6", width: 1, dash: "dot" } }));
+    BRK.y.forEach(b => shapes.push({ type: "line", xref: "paper", yref: "y", y0: b, y1: b, x0: 0, x1: 1, line: { color: "#9aa0a6", width: 1, dash: "dot" } }));
+  }
+  Plotly.react("scatter", [base, selTrace], { ...LAYOUT, shapes,
+    xaxis: { ...AX, title: { text: x.label, standoff: 8 } }, yaxis: { ...AX, title: { text: y.label, standoff: 8 } } }, CFG);
+  document.getElementById("scatter-title").textContent = `${x.label} vs ${y.label}`;
+  const rho = pts.length > 2 ? spearman(xs, ys) : null;
+  document.getElementById("scatter-sub").textContent =
+    `${pts.length.toLocaleString()} ${D.scales[state.scale].label}${state.boro === "All" ? "" : " in " + state.boro}` +
+    (rho === null ? "" : ` · Spearman ρ = ${rho.toFixed(2)}`) +
+    (state.mode === "bivariate" ? " · dotted lines = tertile cuts used on the map" : "") + " · association, not causation";
+
+  drawRank(x, feats);
+}
+function drawRank(x, feats) {
+  // Ranking: all visible areas sorted by X
+  const rk = feats.filter(f => val(f, state.x) !== null).sort((a, b) => val(b, state.x) - val(a, state.x));
+  const selSet = new Set(state.sel);
+  const ann = [];
+  rk.forEach((f, i) => { if (selSet.has(f.properties.id)) ann.push({ x: i, y: val(f, state.x),
+    text: areaCode(f), showarrow: true, arrowhead: 0, ay: -22, ax: 0,
+    font: { color: "#111", size: 12 }, arrowcolor: "#111" }); });
+  const city = D.city[VIDX[state.x]];
+  Plotly.react("rank", [{ type: "bar", x: rk.map((f, i) => i), y: rk.map(f => val(f, state.x)),
+    customdata: rk.map(f => f.properties.id), text: rk.map(f => f.properties.name), textposition: "none",
+    hovertemplate: `<b>%{text}</b><br>${x.label}: %{y:,.1f}<br>Rank %{x}<extra></extra>`,
+    marker: { color: rk.map(f => selSet.has(f.properties.id) ? "#111111" : (fillOf(f) || "#cfd3d8")) } }],
+    { ...LAYOUT, bargap: rk.length > 300 ? 0 : 0.15, annotations: ann,
+      shapes: city === null ? [] : [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: city, y1: city, line: { color: "#5f6368", dash: "dash", width: 1 } }],
+      xaxis: { ...AX, showticklabels: false, title: { text: `${rk.length.toLocaleString()} areas, highest → lowest`, standoff: 8 } },
+      yaxis: { ...AX, title: { text: x.label, standoff: 8 } } }, CFG);
+  document.getElementById("rank-title").textContent = `Ranking: ${x.label}`;
+  document.getElementById("rank-sub").textContent = city === null ? "" : `Dashed line = NYC overall (${fmt(city, x.fmt)}). Bars use the map colors.`;
+}
+
+// ---------- AMI band charts -------------------------------
+const BANDS = ["0–30% AMI", "31–50% AMI", "51–80% AMI"];
+const BAND_COLORS = ["#0e3d7e", "#338ced", "#84b9f3"];
+const AREA_COLORS = ["#9aa0a6", "#13293d", "#e0912b", "#1e8fd8"];
+function bandRows() {   // NYC first, then selected areas
+  const get = (vals, k) => vals[VIDX[k]];
+  const rows = [{ name: "NYC", v: D.city }];
+  state.sel.forEach((id, i) => { const f = featById(id); if (f) rows.push({ name: areaCode(f), full: f.properties.name, v: f.properties.v }); });
+  return rows.map(r => ({ ...r,
+    units: ["ami_nc_eli", "ami_nc_vli", "ami_nc_li"].map(k => get(r.v, k)),
+    hh: ["chas_r1", "chas_r2", "chas_r3"].map(k => get(r.v, k)),
+    cov: ["ami_nc_eli__n", "ami_nc_vli__n", "ami_nc_li__n"].map(k => get(r.v, k)) }));
+}
+const SIZE_COLORS = ["#cfe7f8", "#7cc0ee", "#1e8fd8", "#0b4a75"];
+function drawMix(id, rows, cats0, colors, parts, ytitle, emptyText) {
+  const cats = [[], []], traces = cats0.map((b, j) => ({ type: "bar", name: b, x: cats, y: [], customdata: [],
+    marker: { color: colors[j] }, hovertemplate: `%{x}<br>${b}: %{y:.1f}% (%{customdata})<extra></extra>` }));
+  const empty = { type: "scatter", mode: "text", x: [[], []], y: [], text: [], showlegend: false, hoverinfo: "skip",
+    textfont: { size: 11, color: "#4f6475" } };
+  rows.forEach(r => parts.forEach(([lab, get], pi) => {
+    const arr = get(r), tot = arr.reduce((a, b) => a + (b || 0), 0);
+    const tick = `${lab}<br><span style="font-size:10px">n=${Math.round(tot).toLocaleString("en-US")}</span>`;
+    cats[0].push(r.name); cats[1].push(tick);
+    traces.forEach((t, j) => { t.y.push(tot ? 100 * (arr[j] || 0) / tot : null);
+      t.customdata.push(`${Math.round(arr[j] || 0).toLocaleString("en-US")} of ${Math.round(tot).toLocaleString("en-US")}`); });
+    if (!tot) { empty.x[0].push(r.name); empty.x[1].push(tick); empty.y.push(50); empty.text.push(emptyText[pi]); }
+  }));
+  Plotly.react(id, empty.y.length ? [...traces, empty] : traces, { ...LAYOUT, margin: { ...LAYOUT.margin, t: 36 },
+    showlegend: true, legend: { orientation: "h", y: 1.14, traceorder: "normal" }, barmode: "stack",
+    xaxis: { ...AX, type: "multicategory", tickangle: 0 },
+    yaxis: { ...AX, title: { text: ytitle, standoff: 8 }, range: [0, 100] } }, CFG);
+}
+function drawBandCharts() {
+  const rows = bandRows();
+  Plotly.react("band-cov", rows.map((r, i) => ({
+    type: "bar", name: r.name, x: BANDS, y: r.cov, marker: { color: AREA_COLORS[i] },
+    text: r.cov.map(c => c === null ? "n/a" : c.toFixed(1)), textposition: "outside", cliponaxis: false,
+    hovertemplate: `<b>${esc(r.full || r.name)}</b><br>%{x}: %{y:.1f} new units per 1,000 renter households in the band<extra></extra>` })),
+    { ...LAYOUT, margin: { ...LAYOUT.margin, t: 36 }, showlegend: true, legend: { orientation: "h", y: 1.14 }, barmode: "group",
+      xaxis: { ...AX }, yaxis: { ...AX, title: { text: "New units per 1,000 renter households", standoff: 8 }, rangemode: "tozero" } }, CFG);
+
+  drawMix("band-mix", rows, BANDS, BAND_COLORS, [["Units", r => r.units], ["Renters", r => r.hh]],
+          "Share of 0–80% band total (%)", ["No new<br>0–80% AMI<br>units", "No data"]);
+  const sizeRows = rows.map(r => ({ name: r.name,
+    units: ["hpd_st", "hpd_br1", "hpd_br2", "hpd_br3"].map(k => r.v[VIDX[k]]),
+    hh: ["hs1", "hs2", "hs34", "hs5"].map(k => r.v[VIDX[k]]) }));
+  drawMix("size-mix", sizeRows, ["Studio ↔ 1 person", "1BR ↔ 2", "2BR ↔ 3–4", "3BR+ ↔ 5+"], SIZE_COLORS,
+          [["Units", r => r.units], ["Renters", r => r.hh]], "Share of total (%)", ["No new<br>HPD units", "No data"]);
+}
+function drawSNChart() {
+  const rows = bandRows();
+  const traces = rows.map((r, i) => {
+    const parts = snParts(r.v);
+    const y = parts.map(p => p && p[0] >= (D.meta.chas_min_den || 50) ? 100 * Math.max(p[0] - p[1], 0) / p[0] : null);
+    const cd = parts.map(p => p ? `need ${Math.round(p[0]).toLocaleString("en-US")} households · supply ${Math.round(p[1]).toLocaleString("en-US")} units` : "band not selected");
+    return { type: "bar", name: r.name, x: SN_LABEL, y, customdata: cd, marker: { color: AREA_COLORS[i] },
+      text: y.map(v => v === null ? "" : v.toFixed(0) + "%"), textposition: "outside", cliponaxis: false,
+      hovertemplate: `<b>${esc(r.full || r.name)}</b><br>%{x}: %{y:.1f}% not met<br>%{customdata}<extra></extra>` };
+  });
+  Plotly.react("sn-chart", traces, { ...LAYOUT, margin: { ...LAYOUT.margin, t: 36 }, showlegend: true,
+    legend: { orientation: "h", y: 1.14 }, barmode: "group", xaxis: { ...AX },
+    yaxis: { ...AX, title: { text: "Need not met (%)", standoff: 8 }, range: [0, 108] } }, CFG);
+  document.getElementById("sn-chart-sub").textContent = "Share of the selected need in each band not matched by the selected supply. " + snSummary() + ".";
+}
+function bindChartClicks() {
+  if (typeof Plotly === "undefined") return;
+  ["scatter", "rank"].forEach(id => document.getElementById(id).on("plotly_click", ev => {
+    const p = ev.points[0]; if (p && p.customdata) toggleSel(p.customdata);
+  }));
+}
+
+// ---------- controls -----------------------------------------------------
+function buildPicker(ax) {
+  const el = document.getElementById(ax + "var"), wasOpen = el.classList.contains("open");
+  const prevScroll = wasOpen ? el.querySelector(".vp-panel").scrollTop : 0;
+  const openSubs = new Set([...el.querySelectorAll(".vp-sub.open")].map(b => b.dataset.g));
+  const cur = baseOf(state[ax]), other = state.mode === "bivariate" ? baseOf(state[ax === "x" ? "y" : "x"]) : null;
+  let h = `<button class="vp-btn" type="button"><span class="lbl">${esc(V(state[ax]).label)}</span><span class="car">▾</span></button><div class="vp-panel">`;
+  GROUPS.forEach(g0 => {
+    const g = { ...g0, keys: g0.keys.filter(k => !k.startsWith("sn_") ||
+      (SN_MAPPABLE.includes(k) && !(state.mode === "bivariate" && k === "sn_unmet"))) };
+    if (!g.keys.length) return;
+    const open = wasOpen ? openSubs.has(g.name) : g.keys.includes(cur);
+    h += `<button class="vp-sub ${open ? "open" : ""}" type="button" data-g="${esc(g.name)}"><span class="tw">▸</span>${esc(g.name)} <span class="n">(${g.keys.length})</span></button><div class="vp-items">` +
+      g.keys.map(k => `<div class="vp-row"><button class="vp-item ${k === cur ? "on" : ""} ${k === other ? "other" : ""}" type="button" data-k="${k}"
+          title="${esc(V(effKey(k)).note)}${k === other ? " (currently on the other axis)" : ""}">${esc(V(k).label)}</button>` +
+        `<button class="infobtn" type="button" data-k="${k}" aria-label="About this indicator">i</button>` +
+        (V(k).norm ? `<button class="normbtn ${NORM.has(k) ? "on" : ""}" type="button" data-k="${k}" title="Normalize: ${esc(V(V(k).norm).label)}">÷1k HH</button>` : "") +
+        `</div>`).join("") + `</div>`;
+  });
+  el.innerHTML = h + `</div>`;
+  if (wasOpen) { el.classList.add("open"); el.querySelector(".vp-panel").scrollTop = prevScroll; }
+  el.querySelector(".vp-btn").onclick = e => { e.stopPropagation();
+    document.querySelectorAll(".vpick.open").forEach(p => { if (p !== el) p.classList.remove("open"); });
+    el.classList.toggle("open"); el.querySelector(".vp-panel").scrollTop = 0; };
+  el.querySelectorAll(".vp-sub").forEach(b => b.onclick = e => { e.stopPropagation(); b.classList.toggle("open"); });
+  el.querySelectorAll(".vp-item").forEach(b => b.onclick = e => { e.stopPropagation(); el.classList.remove("open"); setVar(ax, b.dataset.k); });
+  el.querySelectorAll(".normbtn").forEach(b => b.onclick = e => { e.stopPropagation(); toggleNorm(b.dataset.k); });
+  el.querySelector(".vp-panel").onclick = e => e.stopPropagation();
+}
+document.addEventListener("click", () => document.querySelectorAll(".vpick.open").forEach(p => p.classList.remove("open")));
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".vpick.open").forEach(p => p.classList.remove("open")); });
+function syncControls() {
+  document.body.classList.toggle("single", state.mode !== "bivariate");
+  document.body.classList.toggle("sn", state.x.startsWith("sn_") || (state.mode === "bivariate" && state.y.startsWith("sn_")));
+  document.querySelectorAll("#sn-bands button").forEach(b => b.classList.toggle("on", SN.bands[+b.dataset.b]));
+  document.querySelectorAll("#sn-supply button").forEach(b => b.classList.toggle("on", SN.supply[b.dataset.s]));
+  document.querySelectorAll("#sn-metric button").forEach(b => b.classList.toggle("on", b.dataset.m === state.x));
+  document.getElementById("sn-metric").parentElement.style.display = state.mode === "single" ? "" : "none";
+  const pair = state.mode === "bivariate" && [state.x, state.y].some(k => k.startsWith("sn_"))
+    ? baseOf(state.x.startsWith("sn_") ? state.y : state.x) : null;
+  const circ = pair && SN_INPUTS.has(pair);
+  document.getElementById("sn-need").value = SN.need;
+  document.getElementById("sn-warn").textContent = circ
+    ? `⚠ "${V(pair).label}" is one of the inputs to supply ÷ need, so the two move together by construction. Pair it with something outside the ratio, such as rent change, income or all new housing.`
+    : SN.supply.pr ? "⚠ Preservation units are mostly already occupied, often by households not counted as cost-burdened, so including them overstates how much need is met." : "";
+  document.getElementById("xlab").textContent = state.mode === "single" ? "Variable" : "Variable X (blue)";
+  document.getElementById("cmp-hint").textContent = "Click up to 3 areas on the map or charts, or search below. " +
+    (state.mode !== "bivariate" ? "Use the Map button to map an indicator." : "Use the X / Y buttons to map an indicator.") + " ÷1k HH switches a count to a per-1,000-households rate." +
+    " Click a group name to expand it.";
+  document.querySelectorAll("#scale-seg button").forEach(b => b.classList.toggle("on", b.dataset.v === state.scale));
+  document.querySelectorAll("#mode-seg button").forEach(b => b.classList.toggle("on", b.dataset.v === state.mode));
+  buildPicker("x"); buildPicker("y");
+  document.getElementById("boro").value = state.boro;
+}
+function drawMapTitle() {
+  const el = document.getElementById("map-title"), sc = D.scales[state.scale].label,
+    where = state.boro === "All" ? "" : ` · ${esc(state.boro)}`;
+  const sn = state.x.startsWith("sn_") || (state.mode === "bivariate" && state.y.startsWith("sn_"));
+  const lines = state.mode === "bivariate"
+    ? `<div class="ln"><span class="k xk">X</span> ${esc(V(state.x).label)}</div>
+       <div class="ln"><span class="k yk">Y</span> ${esc(V(state.y).label)}</div>`
+    : `<div class="ln">${esc(V(state.x).label)}</div>`;
+  el.innerHTML = `<div class="txt">${lines}<div class="s">${esc(sc)}${where}${sn ? " · " + esc(snSummary()) : ""}</div></div>` +
+    (state.mode === "bivariate" ? `<button class="swap" id="swap" type="button" title="Swap X and Y">⇄ Swap</button>` : "");
+  const sw = document.getElementById("swap");
+  if (sw) sw.onclick = () => { [state.x, state.y] = [state.y, state.x]; refreshAll(); };
+}
+function refreshAll(fit) {
+  computeBreaks(); syncControls(); drawLegend(); drawMapTitle();
+  if (fit !== undefined) { buildLayer(fit); fillSearch(); } else restyle();
+  drawLabels(); drawChips(); drawTable(); drawCharts();
+}
+function setVar(ax, base) { base = baseOf(base); if (SN_MAPPABLE.includes(base) && ax === "x") SN.metric = base; state[ax] = effKey(base); closedActive.delete(subOf(base)); refreshAll(); }
+function snChanged() { computeSN(); computePercentiles(); refreshAll(); }
+function snSummary() {
+  const bands = SN_LABEL.filter((_, j) => SN.bands[j]).map(l => l.replace(" AMI", "")).join(", ");
+  const sup = [SN.supply.nc && "new construction", SN.supply.pr && "preservation"].filter(Boolean).join(" + ") || "no supply";
+  return `Need: ${SN.need === "b" ? "cost-burdened renters" : "all renters"}, ${bands || "no band"} · Supply: ${sup}`;
+}
+document.querySelectorAll("#sn-bands button").forEach(b => b.onclick = () => {
+  const j = +b.dataset.b; SN.bands[j] = !SN.bands[j];
+  if (!SN.bands.some(Boolean)) SN.bands[j] = true;       // keep at least one band
+  snChanged();
+});
+document.querySelectorAll("#sn-supply button").forEach(b => b.onclick = () => {
+  const k = b.dataset.s; SN.supply[k] = !SN.supply[k];
+  if (!SN.supply.nc && !SN.supply.pr) SN.supply[k] = true;
+  snChanged();
+});
+document.getElementById("sn-need").onchange = e => { SN.need = e.target.value; snChanged(); };
+document.querySelectorAll("#sn-metric button").forEach(b => b.onclick = () => { SN.metric = b.dataset.m; state.x = SN.metric; refreshAll(); });
+// ---------- ⓘ popover: what the indicator means for affordable housing + source
+const pop = document.getElementById("info-pop");
+let popKey = null;
+function showInfo(btn, base) {
+  const v = V(base), info = (D.info || {})[base] || {}, n = v.norm ? V(v.norm) : null;
+  pop.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(v.label)}</h4>
+    <p>${esc(info.why || "")}</p>
+    <p class="src"><b>How it is measured:</b> ${esc(v.note)}</p>
+    ${n ? `<p class="src"><b>÷1k HH:</b> ${esc(n.label)}.</p>` : ""}
+    <p class="src"><b>Source:</b> ${esc(info.src || "")}</p>`;
+  pop.classList.add("open"); popKey = base;
+  document.querySelectorAll(".infobtn.on").forEach(b => b.classList.remove("on")); btn.classList.add("on");
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = r.right + 8; if (left + w > innerWidth - 8) left = Math.max(8, r.left - w - 8);
+  let top = Math.min(Math.max(8, r.top - 8), innerHeight - h - 8);
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+}
+function hideInfo() { pop.classList.remove("open"); popKey = null; document.querySelectorAll(".infobtn.on").forEach(b => b.classList.remove("on")); }
+document.addEventListener("click", e => {
+  const b = e.target.closest(".infobtn");
+  if (b) { e.stopPropagation(); e.preventDefault();
+    if (popKey === b.dataset.k && pop.classList.contains("open")) hideInfo(); else showInfo(b, b.dataset.k); return; }
+  if (e.target.closest("#info-pop .x") || !e.target.closest("#info-pop")) hideInfo();
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideInfo(); });
+window.addEventListener("scroll", hideInfo, true);
+
+function toggleNorm(base) {
+  if (NORM.has(base)) NORM.delete(base); else NORM.add(base);
+  ["x", "y"].forEach(ax => { if (baseOf(state[ax]) === base) state[ax] = effKey(base); });
+  refreshAll();
+}
+
+document.getElementById("scale-seg").innerHTML = ["CDTA", "NTA", "Tract"]
+  .map(s => `<button data-v="${s}">${s === "Tract" ? "Census Tract" : s}</button>`).join("");
+document.querySelectorAll("#scale-seg button").forEach(b => b.onclick = () => {
+  if (state.scale === b.dataset.v) return;
+  state.scale = b.dataset.v; state.sel = []; computePercentiles(); refreshAll(false);
+});
+document.getElementById("ft-toggle").onchange = syncFT;
+document.querySelectorAll("#mode-seg button").forEach(b => b.onclick = () => {
+  if (state.mode === b.dataset.v) return;
+  state.mode = b.dataset.v;
+  if (state.mode === "bivariate") ["x", "y"].forEach(ax => { if (state[ax] === "sn_unmet") state[ax] = "sn_index"; });
+  refreshAll();
+  window.dispatchEvent(new Event("resize"));   // ranking card changes width
+});
+document.getElementById("boro").innerHTML = ["All", ...BORO_ORDER].map(b => `<option value="${b}">${b === "All" ? "All boroughs" : b}</option>`).join("");
+document.getElementById("boro").onchange = e => {
+  state.boro = e.target.value;
+  state.sel = state.sel.filter(id => state.boro === "All" || featById(id).properties.boro === state.boro);
+  refreshAll(true);
+};
+
+document.getElementById("defs").innerHTML =
+  BASE.map(v => `<dt>${esc(v.label)}</dt><dd>${esc(v.note)}${v.norm ? `<br><i>÷1k HH:</i> ${esc(V(v.norm).label)}. ${esc(V(v.norm).note)}` : ""}</dd>`).join("") +
+  `<dt>Period and sources</dt><dd>Completions ${D.meta.period}. HPD Affordable Housing Production by Building; DCP Housing Database;
+   U.S. Census Bureau ${D.meta.acs}; DCP 2020 tract/NTA/CDTA boundaries and equivalency. All counts are assigned to 2020 census
+   tracts and summed to NTAs and CDTAs. ${Math.round(D.meta.hpd_excluded_units).toLocaleString()} HPD units in buildings without
+   published coordinates (mostly CONFIDENTIAL homeownership records) are not mapped. Built ${D.meta.built}.</dd>
+   <dt>Map classes</dt><dd>Quantile classes (5 for a single variable, tertiles for bivariate) computed across all areas of the
+   selected geography citywide. When many areas share the minimum (e.g. 0 units), that value forms its own class.</dd>
+   <dt>AMI band indicators</dt><dd>Supply: HPD-counted units by income band in New Construction (and, separately, Preservation)
+   buildings completed ${D.meta.period}. Need: ${esc(D.meta.chas)} — renter households by household income as a share of HUD Area
+   Median Family Income (HAMFI) and by housing cost burden; tracts summed to NTAs and CDTAs. HPD's AMI and CHAS's HAMFI are both
+   derived from HUD's high-cost-adjusted very-low-income limit, so the 0–30 / 30–50 / 50–80% bands correspond; CHAS refers to the
+   2019–2023 survey period while HPD units are classified at their own regulatory year. HUD rounds CHAS estimates and tract margins
+   of error are large, so prefer NTA or CDTA; coverage ratios are hidden when a band has fewer than ${D.meta.chas_min_den} renter
+   households. AMI-band supply is assigned to tracts by each building's internal coordinates (falling back to the public ones);
+   for 24 tracts this places some buildings in a neighboring tract compared with the all-income HPD counts.</dd>
+   <dt>Supply &amp; demand</dt><dd>Need = renter households in the selected HUD income bands (all, or only those paying more than 30%
+   of income for housing; CHAS 2019–2023). Supply = HPD units in the same bands (new construction and/or preservation, completed
+   2014–2025). Unmet % = Σ max(need − supply, 0) ÷ Σ need, computed band by band so that units restricted to one band never count
+   against another band's need. The relative index divides the area's supply÷need by the NYC value. Both assume every unit went to
+   a household in the selected group; in reality units are let citywide by lottery, preserved units are usually already occupied,
+   and the comparison sets 12 years of production against households counted once. Hidden when selected need is under
+   ${D.meta.chas_min_den} households or the area has under 100 residents.</dd>
+   <dt>Affordable Housing Fast Track districts</dt><dd>The 12 community districts with the lowest rate of affordable housing
+   production over the prior five years, announced by DCP on October 1, 2026; the Fast Track takes effect January 1, 2027.
+   Outlined with CDTA boundaries, which closely follow community districts. Areas are flagged in tooltips when their center
+   falls inside one.</dd>
+   <dt>Normalization (÷1k HH)</dt><dd>All-income production counts and CHAS renter households are divided by all occupied
+   households in the area (CHAS 2019–2023). AMI-band unit counts and cost-burdened renters are divided by renter households in the
+   matching income band, so the AMI-band supply figures read as new units per 1,000 renter households who would qualify.</dd>`;
+
+computePercentiles();
+refreshAll(true);
+syncFT();
+bindChartClicks();
+</script>
+</body>
+</html>
